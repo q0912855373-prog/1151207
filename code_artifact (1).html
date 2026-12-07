@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>紫外線查詢與防曬建議 | UV & Sun Protection</title>
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Google Fonts: Noto Sans TC & Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['"Inter"', '"Noto Sans TC"', 'sans-serif'],
+                    },
+                    colors: {
+                        sky: {
+                            50: '#f0f9ff',
+                            100: '#e0f2fe',
+                            500: '#0ea5e9',
+                            600: '#0284c7',
+                        },
+                        sun: {
+                            50: '#fff7ed',
+                            100: '#ffedd5',
+                            400: '#fb923c',
+                            500: '#f97316',
+                            600: '#ea580c',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background: linear-gradient(135deg, #f0f9ff 0%, #fff7ed 100%);
+            min-height: 100vh;
+        }
+        .glass-card {
+            background: rgba(255, 255, 255, 0.92);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.6);
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased selection:bg-sun-100 selection:text-sun-600">
+
+    <!-- 頂部通知訊息條 (取代 alert) -->
+    <div id="toast-container" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- 主容器 -->
+    <div class="max-w-6xl mx-auto px-4 py-6 sm:py-10 space-y-6">
+
+        <!-- 頁首區塊 -->
+        <header class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-sun-400 to-sun-600 flex items-center justify-center text-white shadow-lg shadow-sun-500/30 shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-7 h-7" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">紫外線查詢與防曬建議</h1>
+                    <p class="text-sm text-slate-500">即時紫外線監測、個人化防曬指數推薦與過去一週趨勢分析</p>
+                </div>
+            </div>
+
+            <!-- API Key 設定切換按鈕 -->
+            <button id="toggle-api-btn" type="button" class="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:border-sky-300 transition shadow-sm self-start md:self-auto">
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-sky-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+                </svg>
+                <span>API Key 設定</span>
+                <span id="api-status-dot" class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            </button>
+        </header>
+
+        <!-- API Key 設定面板 (可折疊) -->
+        <section id="api-panel" class="hidden glass-card rounded-2xl p-5 shadow-md border-l-4 border-l-sky-500 transition-all">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <h2 class="text-base font-bold text-slate-800 flex items-center gap-2">
+                        前端 API Key 儲存設定
+                        <span id="api-badge" class="text-xs font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700">使用預設免金鑰 Open-Meteo</span>
+                    </h2>
+                    <p class="text-xs text-slate-500">
+                        您的金鑰僅儲存於瀏覽器 <code class="bg-slate-100 px-1 py-0.5 rounded">localStorage</code> 中，不會傳送至第三方伺服器。未輸入金鑰時，系統自動採用免費的 Open-Meteo 氣象資料。
+                    </p>
+                </div>
+                <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+                    <input type="password" id="api-key-input" placeholder="輸入選用 API Key..." class="px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-sky-500 focus:border-transparent bg-white w-full sm:w-64">
+                    <div class="flex gap-2">
+                        <button id="save-api-btn" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-600 text-white text-sm font-medium transition shadow-sm">
+                            儲存
+                        </button>
+                        <button id="clear-api-btn" type="button" class="flex-1 sm:flex-none px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-medium transition">
+                            清除
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 地點搜尋與定位控制卡片 -->
+        <section class="glass-card rounded-2xl p-5 sm:p-6 shadow-md space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-12 gap-3">
+                <!-- 縣市選擇 -->
+                <div class="lg:col-span-3">
+                    <label for="county-select" class="block text-xs font-semibold text-slate-500 mb-1.5">選擇縣市 (全台 22 縣市)</label>
+                    <select id="county-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </select>
+                </div>
+
+                <!-- 鄉鎮市區選擇 -->
+                <div class="lg:col-span-3">
+                    <label for="town-select" class="block text-xs font-semibold text-slate-500 mb-1.5">選擇鄉鎮市區</label>
+                    <select id="town-select" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-sky-500">
+                    </select>
+                </div>
+
+                <!-- 自由輸入城市名稱 -->
+                <div class="md:col-span-2 lg:col-span-3">
+                    <label for="city-input" class="block text-xs font-semibold text-slate-500 mb-1.5">或輸入關鍵字 (選填)</label>
+                    <div class="relative">
+                        <input type="text" id="city-input" placeholder="例如：阿里山、墾丁..." class="w-full pl-9 pr-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-sky-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute left-3 top-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                    </div>
+                </div>
+
+                <!-- 操作按鈕群組 -->
+                <div class="md:col-span-2 lg:col-span-3 flex items-end gap-2 pt-1 lg:pt-0">
+                    <button id="geo-btn" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-700 border border-sky-200 text-sm font-semibold transition whitespace-nowrap">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        <span>目前定位</span>
+                    </button>
+
+                    <button id="search-btn" type="button" class="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-gradient-to-r from-sun-500 to-sun-600 hover:from-sun-600 hover:to-sun-700 text-white text-sm font-semibold shadow-md shadow-sun-500/25 transition whitespace-nowrap">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <span>搜尋</span>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 載入中狀態 -->
+        <div id="loading-indicator" class="hidden py-12 flex flex-col items-center justify-center gap-3">
+            <div class="w-10 h-10 border-4 border-sky-200 border-t-sun-500 rounded-full animate-spin"></div>
+            <p class="text-sm font-medium text-slate-600">正在撈取最新紫外線與氣象資料...</p>
+        </div>
+
+        <!-- 主要資料呈現區 -->
+        <main id="dashboard-content" class="space-y-6">
+
+            <!-- 第一列：即時紫外線 + 防曬指數建議 + 防曬方式推薦 -->
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+                <!-- 卡片 1：即時紫外線指數 -->
+                <div class="glass-card rounded-2xl p-6 shadow-md flex flex-col justify-between relative overflow-hidden">
+                    <div class="flex items-start justify-between gap-2">
+                        <div>
+                            <span class="text-xs font-semibold uppercase tracking-wider text-sky-600">即時紫外線監測</span>
+                            <h2 id="loc-name" class="text-xl font-bold text-slate-900 mt-0.5">--</h2>
+                            <p id="loc-coords" class="text-xs text-slate-400 mt-0.5">經緯度：--</p>
+                        </div>
+                        <span id="uv-badge" class="px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-600">
+                            --
+                        </span>
+                    </div>
+
+                    <div class="my-6 flex items-baseline gap-3">
+                        <span id="current-uv" class="text-6xl font-extrabold tracking-tight text-slate-900">--</span>
+                        <div class="text-sm text-slate-500">
+                            <div class="font-semibold text-slate-700">UVI 指數</div>
+                            <div id="data-time" class="text-xs">更新時間：--</div>
+                        </div>
+                    </div>
+
+                    <!-- 紫外線等級進度條 -->
+                    <div class="space-y-1.5">
+                        <div class="h-2.5 w-full rounded-full bg-slate-100 overflow-hidden flex">
+                            <div class="h-full bg-emerald-400 w-[18%]" title="低量級 0-2"></div>
+                            <div class="h-full bg-amber-400 w-[27%]" title="中量級 3-5"></div>
+                            <div class="h-full bg-orange-500 w-[18%]" title="高量級 6-7"></div>
+                            <div class="h-full bg-rose-500 w-[22%]" title="過量級 8-10"></div>
+                            <div class="h-full bg-purple-600 w-[15%]" title="危險級 11+"></div>
+                        </div>
+                        <div class="flex justify-between text-[10px] text-slate-400 font-medium">
+                            <span>0 (低)</span>
+                            <span>3 (中)</span>
+                            <span>6 (高)</span>
+                            <span>8 (過量)</span>
+                            <span>11+ (危險)</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 卡片 2：防曬指數建議 (SPF / PA) -->
+                <div class="glass-card rounded-2xl p-6 shadow-md flex flex-col justify-between border-t-4 border-t-sun-400">
+                    <div>
+                        <div class="flex items-center gap-2 text-sun-600 mb-3">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+                            </svg>
+                            <h3 class="text-base font-bold text-slate-900">防曬指數建議</h3>
+                        </div>
+
+                        <div class="bg-sun-50/80 rounded-xl p-4 border border-sun-100 mb-4">
+                            <div class="text-xs text-sun-700 font-medium mb-1">建議防曬係數</div>
+                            <div id="spf-recommend" class="text-2xl font-bold text-sun-600">--</div>
+                        </div>
+
+                        <p id="spf-desc" class="text-sm text-slate-600 leading-relaxed">
+                            請點擊搜尋以取得個人化防曬係數建議。
+                        </p>
+                    </div>
+
+                    <div class="mt-4 pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                        <span>建議補擦頻率</span>
+                        <span id="reapply-freq" class="font-semibold text-slate-700">--</span>
+                    </div>
+                </div>
+
+                <!-- 卡片 3：防曬方式推薦 -->
+                <div class="glass-card rounded-2xl p-6 shadow-md flex flex-col justify-between border-t-4 border-t-sky-500">
+                    <div>
+                        <div class="flex items-center gap-2 text-sky-600 mb-3">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M13 10V3L4 14h7v7l9-11h-7z" />
+                            </svg>
+                            <h3 class="text-base font-bold text-slate-900">推薦防曬方式</h3>
+                        </div>
+
+                        <ul id="protection-list" class="space-y-2.5 text-sm text-slate-600">
+                            <li class="flex items-start gap-2">
+                                <span class="text-sky-500 mt-0.5">•</span>
+                                <span>載入中...</span>
+                            </li>
+                        </ul>
+                    </div>
+
+                    <div class="mt-4 pt-3 border-t border-slate-100 text-xs text-slate-400">
+                        依據世界衛生組織 (WHO) 紫外線防護準則動態調整
+                    </div>
+                </div>
+
+            </div>
+
+            <!-- 第二列：過去一週早中晚平均紫外線趨勢圖與表格 -->
+            <section class="glass-card rounded-2xl p-5 sm:p-6 shadow-md space-y-6">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-lg font-bold text-slate-900">過去一週紫外線指數（早／中／晚平均值）</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">
+                            時段定義：早 (06:00–10:59)、中 (11:00–14:59)、晚 (15:00–18:59)
+                        </p>
+                    </div>
+                    <span class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 bg-slate-100 px-3 py-1 rounded-full self-start sm:self-auto">
+                        資料來源：Open-Meteo
+                    </span>
+                </div>
+
+                <!-- Chart.js 圖表容器 -->
+                <div class="relative h-72 sm:h-80 w-full">
+                    <canvas id="weeklyUvChart"></canvas>
+                </div>
+
+                <!-- 每日早中晚平均值明細表格 -->
+                <div class="overflow-x-auto rounded-xl border border-slate-200">
+                    <table class="w-full text-sm text-left">
+                        <thead class="bg-slate-50 text-slate-600 text-xs uppercase font-semibold border-b border-slate-200">
+                            <tr>
+                                <th class="px-4 py-3">日期</th>
+                                <th class="px-4 py-3">早 (06:00-10:59)</th>
+                                <th class="px-4 py-3">中 (11:00-14:59)</th>
+                                <th class="px-4 py-3">晚 (15:00-18:59)</th>
+                                <th class="px-4 py-3">單日最高</th>
+                            </tr>
+                        </thead>
+                        <tbody id="weekly-table-body" class="divide-y divide-slate-100 bg-white">
+                            <tr>
+                                <td colspan="5" class="px-4 py-6 text-center text-slate-400">尚無資料</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+        </main>
+
+        <!-- 頁尾 -->
+        <footer class="text-center text-xs text-slate-400 pt-2 pb-6">
+            紫外線查詢與防曬建議網站 &copy; 2026 | 純前端互動式應用
+        </footer>
+
+    </div>
+
+    <script>
+        // ==========================================
+        // 1. 全域狀態與 DOM 元素參照
+        // ==========================================
+        const STORAGE_KEY = 'uv_app_custom_api_key';
+        let weeklyChartInstance = null;
+
+        const elements = {
+            toggleApiBtn: document.getElementById('toggle-api-btn'),
+            apiPanel: document.getElementById('api-panel'),
+            apiKeyInput: document.getElementById('api-key-input'),
+            saveApiBtn: document.getElementById('save-api-btn'),
+            clearApiBtn: document.getElementById('clear-api-btn'),
+            apiBadge: document.getElementById('api-badge'),
+            apiStatusDot: document.getElementById('api-status-dot'),
+            countySelect: document.getElementById('county-select'),
+            townSelect: document.getElementById('town-select'),
+            cityInput: document.getElementById('city-input'),
+            geoBtn: document.getElementById('geo-btn'),
+            searchBtn: document.getElementById('search-btn'),
+            loadingIndicator: document.getElementById('loading-indicator'),
+            dashboardContent: document.getElementById('dashboard-content'),
+            locName: document.getElementById('loc-name'),
+            locCoords: document.getElementById('loc-coords'),
+            currentUv: document.getElementById('current-uv'),
+            uvBadge: document.getElementById('uv-badge'),
+            dataTime: document.getElementById('data-time'),
+            spfRecommend: document.getElementById('spf-recommend'),
+            spfDesc: document.getElementById('spf-desc'),
+            reapplyFreq: document.getElementById('reapply-freq'),
+            protectionList: document.getElementById('protection-list'),
+            weeklyTableBody: document.getElementById('weekly-table-body'),
+            toastContainer: document.getElementById('toast-container')
+        };
+
+        // ==========================================
+        // 1.5 全台 22 縣市與鄉鎮市區資料
+        // ==========================================
+        const TAIWAN_DISTRICTS = {
+            "台北市": ["中正區", "大同區", "中山區", "松山區", "大安區", "萬華區", "信義區", "士林區", "北投區", "內湖區", "南港區", "文山區"],
+            "新北市": ["萬里區", "金山區", "板橋區", "汐止區", "深坑區", "石碇區", "瑞芳區", "平溪區", "雙溪區", "貢寮區", "新店區", "坪林區", "烏來區", "永和區", "中和區", "土城區", "三峽區", "樹林區", "鶯歌區", "三重區", "新莊區", "泰山區", "林口區", "蘆洲區", "五股區", "八里區", "淡水區", "三芝區", "石門區"],
+            "基隆市": ["仁愛區", "信義區", "中正區", "中山區", "安樂區", "暖暖區", "七堵區"],
+            "桃園市": ["中壢區", "平鎮區", "龍潭區", "楊梅區", "新屋區", "觀音區", "桃園區", "龜山區", "八德區", "大溪區", "復興區", "大園區", "蘆竹區"],
+            "新竹市": ["東區", "北區", "香山區"],
+            "新竹縣": ["竹北市", "湖口鄉", "新豐鄉", "新埔鎮", "關西鎮", "芎林鄉", "寶山鄉", "竹東鎮", "五峰鄉", "橫山鄉", "尖石鄉", "北埔鄉", "峨眉鄉"],
+            "苗栗縣": ["竹南鎮", "頭份市", "三灣鄉", "南庄鄉", "獅潭鄉", "後龍鎮", "通霄鎮", "苑裡鎮", "苗栗市", "造橋鄉", "頭屋鄉", "公館鄉", "大湖鄉", "泰安鄉", "銅鑼鄉", "三義鄉", "西湖鄉", "卓蘭鎮"],
+            "台中市": ["中區", "東區", "南區", "西區", "北區", "北屯區", "西屯區", "南屯區", "太平區", "大里區", "霧峰區", "烏日區", "豐原區", "后里區", "石岡區", "東勢區", "和平區", "新社區", "潭子區", "大雅區", "神岡區", "大肚區", "沙鹿區", "龍井區", "梧棲區", "清水區", "大甲區", "外埔區", "大安區"],
+            "彰化縣": ["彰化市", "芬園鄉", "花壇鄉", "秀水鄉", "鹿港鎮", "福興鄉", "線西鄉", "和美鎮", "伸港鄉", "員林市", "社頭鄉", "永靖鄉", "埔心鄉", "溪湖鎮", "大村鄉", "埔鹽鄉", "田中鎮", "北斗鎮", "田尾鄉", "埤頭鄉", "溪州鄉", "竹塘鄉", "二林鎮", "大城鄉", "芳苑鄉", "二水鄉"],
+            "南投縣": ["南投市", "中寮鄉", "草屯鎮", "國姓鄉", "埔里鎮", "仁愛鄉", "名間鄉", "集集鎮", "水里鄉", "魚池鄉", "信義鄉", "竹山鎮", "鹿谷鄉"],
+            "雲林縣": ["斗南鎮", "大埤鄉", "虎尾鎮", "土庫鎮", "褒忠鄉", "東勢鄉", "台西鄉", "崙背鄉", "麥寮鄉", "斗六市", "林內鄉", "古坑鄉", "莿桐鄉", "西螺鎮", "二崙鄉", "北港鎮", "水林鄉", "口湖鄉", "四湖鄉", "元長鄉"],
+            "嘉義市": ["東區", "西區"],
+            "嘉義縣": ["番路鄉", "梅山鄉", "竹崎鄉", "阿里山鄉", "中埔鄉", "大埔鄉", "水上鄉", "鹿草鄉", "太保市", "朴子市", "東石鄉", "六腳鄉", "新港鄉", "民雄鄉", "大林鎮", "溪口鄉", "義竹鄉", "布袋鎮"],
+            "台南市": ["中西區", "東區", "南區", "北區", "安平區", "安南區", "永康區", "歸仁區", "新化區", "左鎮區", "玉井區", "楠西區", "南化區", "仁德區", "關廟區", "龍崎區", "官田區", "麻豆區", "佳里區", "西港區", "七股區", "將軍區", "學甲區", "北門區", "新營區", "後壁區", "白河區", "東山區", "六甲區", "下營區", "柳營區", "鹽水區", "善化區", "大內區", "山上區", "新市區", "安定區"],
+            "高雄市": ["新興區", "前金區", "苓雅區", "鹽埕區", "鼓山區", "旗津區", "前鎮區", "三民區", "楠梓區", "小港區", "左營區", "仁武區", "大社區", "東沙群島", "南沙群島", "岡山區", "路竹區", "阿蓮區", "田寮區", "燕巢區", "橋頭區", "梓官區", "彌陀區", "永安區", "湖內區", "鳳山區", "大寮區", "林園區", "鳥松區", "大樹區", "旗山區", "美濃區", "六龜區", "內門區", "杉林區", "甲仙區", "桃源區", "那瑪夏區", "茂林區"],
+            "屏東縣": ["屏東市", "三地門鄉", "霧台鄉", "瑪家鄉", "九如鄉", "里港鄉", "高樹鄉", "鹽埔鄉", "長治鄉", "麟洛鄉", "竹田鄉", "內埔鄉", "萬丹鄉", "潮州鎮", "泰武鄉", "來義鄉", "萬巒鄉", "崁頂鄉", "新埤鄉", "南州鄉", "林邊鄉", "東港鎮", "琉球鄉", "佳冬鄉", "新園鄉", "枋寮鄉", "枋山鄉", "春日鄉", "獅子鄉", "車城鄉", "牡丹鄉", "恆春鎮", "滿州鄉"],
+            "宜蘭縣": ["宜蘭市", "頭城鎮", "礁溪鄉", "壯圍鄉", "員山鄉", "羅東鎮", "三星鄉", "大同鄉", "五結鄉", "冬山鄉", "蘇澳鎮", "南澳鄉", "釣魚台"],
+            "花蓮縣": ["花蓮市", "新城鄉", "秀林鄉", "吉安鄉", "壽豐鄉", "鳳林鎮", "光復鄉", "豐濱鄉", "瑞穗鄉", "萬榮鄉", "玉里鎮", "卓溪鄉", "富里鄉"],
+            "台東縣": ["台東市", "綠島鄉", "蘭嶼鄉", "延平鄉", "卑南鄉", "鹿野鄉", "關山鎮", "海端鄉", "池上鄉", "東河鄉", "成功鎮", "長濱鄉", "太麻里鄉", "金峰鄉", "大武鄉", "達仁鄉"],
+            "澎湖縣": ["馬公市", "西嶼鄉", "望安鄉", "七美鄉", "白沙鄉", "湖西鄉"],
+            "金門縣": ["金沙鎮", "金湖鎮", "金寧鄉", "金城鎮", "烈嶼鄉", "烏坵鄉"],
+            "連江縣": ["南竿鄉", "北竿鄉", "莒光鄉", "東引鄉"]
+        };
+
+        function initDistrictSelectors() {
+            const counties = Object.keys(TAIWAN_DISTRICTS);
+            elements.countySelect.innerHTML = counties.map(c => `<option value="${c}">${c}</option>`).join('');
+            elements.countySelect.value = '台中市';
+            updateTownOptions('台中市');
+            elements.townSelect.value = '大里區';
+        }
+
+        function updateTownOptions(county) {
+            const towns = TAIWAN_DISTRICTS[county] || [];
+            elements.townSelect.innerHTML = towns.map(t => `<option value="${t}">${t}</option>`).join('');
+        }
+
+        // ==========================================
+        // 2. 工具函式：Toast 通知 (取代 alert)
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const colors = {
+                info: 'bg-sky-600 text-white',
+                success: 'bg-emerald-600 text-white',
+                warning: 'bg-amber-500 text-white',
+                error: 'bg-rose-600 text-white'
+            };
+            const toast = document.createElement('div');
+            toast.className = `${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-lg text-sm font-medium flex items-center justify-between gap-3 pointer-events-auto transition-all duration-300 transform translate-y-0 opacity-100`;
+            toast.innerHTML = `<span>${message}</span>`;
+            elements.toastContainer.appendChild(toast);
+
+            setTimeout(() => {
+                toast.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // ==========================================
+        // 3. API Key 管理 (localStorage)
+        // ==========================================
+        function initApiKeyUI() {
+            const savedKey = localStorage.getItem(STORAGE_KEY);
+            if (savedKey) {
+                elements.apiKeyInput.value = savedKey;
+                elements.apiBadge.textContent = '已儲存自訂 API Key';
+                elements.apiBadge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700';
+                elements.apiStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+            } else {
+                elements.apiKeyInput.value = '';
+                elements.apiBadge.textContent = '使用預設免金鑰 Open-Meteo';
+                elements.apiBadge.className = 'text-xs font-medium px-2 py-0.5 rounded-full bg-sky-100 text-sky-700';
+                elements.apiStatusDot.className = 'w-2 h-2 rounded-full bg-sky-500';
+            }
+        }
+
+        elements.toggleApiBtn.addEventListener('click', () => {
+            elements.apiPanel.classList.toggle('hidden');
+        });
+
+        elements.saveApiBtn.addEventListener('click', () => {
+            const val = elements.apiKeyInput.value.trim();
+            if (!val) {
+                showToast('請輸入有效的 API Key', 'warning');
+                return;
+            }
+            localStorage.setItem(STORAGE_KEY, val);
+            initApiKeyUI();
+            showToast('API Key 已儲存至瀏覽器', 'success');
+        });
+
+        elements.clearApiBtn.addEventListener('click', () => {
+            localStorage.removeItem(STORAGE_KEY);
+            initApiKeyUI();
+            showToast('已清除 API Key，切換回預設免金鑰模式', 'info');
+        });
+
+        // ==========================================
+        // 4. 紫外線等級與防曬建議邏輯
+        // ==========================================
+        function getUvAdvice(uv) {
+            if (uv <= 2) {
+                return {
+                    level: '低量級 (0-2)',
+                    badgeClass: 'bg-emerald-100 text-emerald-700',
+                    spf: 'SPF 15-30 / PA++',
+                    desc: '紫外線較弱，一般日常外出可適度防曬，長時間戶外活動仍建議擦拭基礎防曬乳。',
+                    reapply: '每 3-4 小時補擦一次',
+                    methods: [
+                        '配戴一般太陽眼鏡保護眼睛',
+                        '若長時間在戶外，建議塗抹基礎防曬乳',
+                        '可正常進行戶外活動，無需過度遮蔽'
+                    ]
+                };
+            } else if (uv <= 5) {
+                return {
+                    level: '中量級 (3-5)',
+                    badgeClass: 'bg-amber-100 text-amber-700',
+                    spf: 'SPF 30 / PA+++',
+                    desc: '紫外線達中等強度，未防護下約 30-45 分鐘可能曬傷，建議塗抹足量防曬乳。',
+                    reapply: '每 2-3 小時補擦一次',
+                    methods: [
+                        '配戴抗 UV400 太陽眼鏡與寬邊遮陽帽',
+                        '外出前 15 分鐘塗抹 SPF 30 以上防曬乳',
+                        '正午時段盡量行走於陰涼處或撐陽傘'
+                    ]
+                };
+            } else if (uv <= 7) {
+                return {
+                    level: '高量級 (6-7)',
+                    badgeClass: 'bg-orange-100 text-orange-700',
+                    spf: 'SPF 30-50 / PA+++',
+                    desc: '紫外線偏高，約 20-30 分鐘即可能造成皮膚曬紅，務必做好物理與化學雙重防曬。',
+                    reapply: '每 2 小時補擦一次',
+                    methods: [
+                        '必備抗 UV 陽傘、寬邊帽與 UV400 太陽眼鏡',
+                        '穿著輕薄透氣的長袖防曬衣物',
+                        '上午 10 點至下午 2 點減少直接曝曬'
+                    ]
+                };
+            } else if (uv <= 10) {
+                return {
+                    level: '過量級 (8-10)',
+                    badgeClass: 'bg-rose-100 text-rose-700',
+                    spf: 'SPF 50+ / PA++++',
+                    desc: '紫外線極強！15 分鐘內即可造成曬傷，應避免於烈日下長時間活動並加強物理遮蔽。',
+                    reapply: '每 1.5-2 小時補擦一次 (流汗後立即補擦)',
+                    methods: [
+                        '盡量避免 10:00–14:00 外出曝曬',
+                        '使用高係數防水型防曬乳並確實補擦',
+                        '搭配抗 UV 外套、陽傘、太陽眼鏡與遮陽帽'
+                    ]
+                };
+            } else {
+                return {
+                    level: '危險級 (11+)',
+                    badgeClass: 'bg-purple-100 text-purple-700',
+                    spf: 'SPF 50+ / PA++++ (最高防護)',
+                    desc: '紫外線達危險等級！數分鐘內即可曬傷，請盡可能待在室內，外出務必全副武裝。',
+                    reapply: '每 1-1.5 小時補擦一次',
+                    methods: [
+                        '強烈建議避免在正午時段進行任何戶外活動',
+                        '必須外出時請穿戴深色密織長袖衣褲與寬邊帽',
+                        '全程撐抗 UV 陽傘並配戴包覆式太陽眼鏡'
+                    ]
+                };
+            }
+        }
+
+        // ==========================================
+        // 5. 撈取與處理 Open-Meteo 資料
+        // ==========================================
+        async function fetchUvData(lat, lon, locationLabel) {
+            elements.loadingIndicator.classList.remove('hidden');
+            elements.dashboardContent.classList.add('opacity-50', 'pointer-events-none');
+
+            try {
+                // 呼叫 Open-Meteo Forecast API：包含即時紫外線 (current=uv_index) 與過去7天每小時紫外線 (past_days=7)
+                const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&current=uv_index&hourly=uv_index&past_days=7&forecast_days=1&timezone=auto`;
+                const response = await fetch(url);
+                if (!response.ok) throw new Error('氣象資料伺服器回應異常');
+                const data = await response.json();
+
+                renderCurrentUv(data, locationLabel, lat, lon);
+                renderWeeklyUv(data);
+            } catch (error) {
+                console.error(error);
+                showToast(`資料讀取失敗：${error.message}`, 'error');
+            } finally {
+                elements.loadingIndicator.classList.add('hidden');
+                elements.dashboardContent.classList.remove('opacity-50', 'pointer-events-none');
+            }
+        }
+
+        function renderCurrentUv(data, locationLabel, lat, lon) {
+            const currentUv = data.current?.uv_index ?? 0;
+            const currentTime = data.current?.time ? data.current.time.replace('T', ' ') : '--';
+            const advice = getUvAdvice(currentUv);
+
+            elements.locName.textContent = locationLabel;
+            elements.locCoords.textContent = `經緯度：${Number(lat).toFixed(4)}, ${Number(lon).toFixed(4)}`;
+            elements.currentUv.textContent = currentUv.toFixed(1);
+            elements.dataTime.textContent = `更新時間：${currentTime}`;
+
+            elements.uvBadge.textContent = advice.level;
+            elements.uvBadge.className = `px-3 py-1 rounded-full text-xs font-bold ${advice.badgeClass}`;
+
+            elements.spfRecommend.textContent = advice.spf;
+            elements.spfDesc.textContent = advice.desc;
+            elements.reapplyFreq.textContent = advice.reapply;
+
+            elements.protectionList.innerHTML = advice.methods.map(item => `
+                <li class="flex items-start gap-2.5">
+                    <span class="w-5 h-5 rounded-full bg-sky-100 text-sky-600 flex items-center justify-center text-xs font-bold shrink-0 mt-0.5">✓</span>
+                    <span>${item}</span>
+                </li>
+            `).join('');
+        }
+
+        function renderWeeklyUv(data) {
+            const times = data.hourly?.time || [];
+            const uvs = data.hourly?.uv_index || [];
+
+            // 依日期分組並計算早(06-10)、中(11-14)、晚(15-18)
+            const dailyMap = {};
+
+            times.forEach((t, idx) => {
+                const [dateStr, timeStr] = t.split('T');
+                const hour = parseInt(timeStr.split(':')[0], 10);
+                const val = uvs[idx];
+                if (val === null || val === undefined) return;
+
+                if (!dailyMap[dateStr]) {
+                    dailyMap[dateStr] = { morning: [], noon: [], evening: [], max: 0 };
+                }
+                if (val > dailyMap[dateStr].max) dailyMap[dateStr].max = val;
+
+                if (hour >= 6 && hour <= 10) dailyMap[dateStr].morning.push(val);
+                else if (hour >= 11 && hour <= 14) dailyMap[dateStr].noon.push(val);
+                else if (hour >= 15 && hour <= 18) dailyMap[dateStr].evening.push(val);
+            });
+
+            // 取得過去 7 天（排除今天或取最後 7 筆完整日期）
+            const allDates = Object.keys(dailyMap).sort();
+            const past7Dates = allDates.slice(0, 7);
+
+            const avg = arr => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(1) : '0.0';
+
+            const labels = [];
+            const morningData = [];
+            const noonData = [];
+            const eveningData = [];
+
+            let tableHtml = '';
+
+            past7Dates.forEach(date => {
+                const d = dailyMap[date];
+                const mAvg = avg(d.morning);
+                const nAvg = avg(d.noon);
+                const eAvg = avg(d.evening);
+
+                labels.push(date.slice(5)); // MM-DD
+                morningData.push(Number(mAvg));
+                noonData.push(Number(nAvg));
+                eveningData.push(Number(eAvg));
+
+                tableHtml += `
+                    <tr class="hover:bg-slate-50/80 transition">
+                        <td class="px-4 py-3 font-medium text-slate-800">${date}</td>
+                        <td class="px-4 py-3 text-sky-600 font-semibold">${mAvg}</td>
+                        <td class="px-4 py-3 text-sun-600 font-semibold">${nAvg}</td>
+                        <td class="px-4 py-3 text-indigo-600 font-semibold">${eAvg}</td>
+                        <td class="px-4 py-3 font-bold text-slate-700">${d.max.toFixed(1)}</td>
+                    </tr>
+                `;
+            });
+
+            elements.weeklyTableBody.innerHTML = tableHtml || `<tr><td colspan="5" class="px-4 py-6 text-center text-slate-400">無過去一週資料</td></tr>`;
+
+            // 繪製 Chart.js 折線圖
+            const ctx = document.getElementById('weeklyUvChart').getContext('2d');
+            if (weeklyChartInstance) {
+                weeklyChartInstance.destroy();
+            }
+
+            weeklyChartInstance = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    labels,
+                    datasets: [
+                        {
+                            label: '早 (06:00-10:59)',
+                            data: morningData,
+                            borderColor: '#0ea5e9',
+                            backgroundColor: 'rgba(14, 165, 233, 0.15)',
+                            tension: 0.35,
+                            fill: false,
+                            borderWidth: 2.5,
+                            pointRadius: 4
+                        },
+                        {
+                            label: '中 (11:00-14:59)',
+                            data: noonData,
+                            borderColor: '#f97316',
+                            backgroundColor: 'rgba(249, 115, 22, 0.15)',
+                            tension: 0.35,
+                            fill: false,
+                            borderWidth: 2.5,
+                            pointRadius: 4
+                        },
+                        {
+                            label: '晚 (15:00-18:59)',
+                            data: eveningData,
+                            borderColor: '#6366f1',
+                            backgroundColor: 'rgba(99, 102, 241, 0.15)',
+                            tension: 0.35,
+                            fill: false,
+                            borderWidth: 2.5,
+                            pointRadius: 4
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: {
+                        mode: 'index',
+                        intersect: false,
+                    },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            labels: {
+                                usePointStyle: true,
+                                font: { family: "'Inter', 'Noto Sans TC', sans-serif", size: 12 }
+                            }
+                        }
+                    },
+                    scales: {
+                        y: {
+                            beginAtZero: true,
+                            title: {
+                                display: true,
+                                text: '平均紫外線指數 (UVI)',
+                                font: { size: 11 }
+                            },
+                            grid: { color: 'rgba(0,0,0,0.05)' }
+                        },
+                        x: {
+                            grid: { display: false }
+                        }
+                    }
+                }
+            });
+        }
+
+        // ==========================================
+        // 6. 搜尋與定位事件綁定
+        // ==========================================
+        elements.countySelect.addEventListener('change', () => {
+            updateTownOptions(elements.countySelect.value);
+            elements.cityInput.value = '';
+        });
+
+        elements.townSelect.addEventListener('change', () => {
+            elements.cityInput.value = '';
+        });
+
+        async function geocodeAndFetch(queryText, displayLabel) {
+            elements.loadingIndicator.classList.remove('hidden');
+            try {
+                // 優先使用 Nominatim OpenStreetMap 查詢台灣鄉鎮市區精準座標
+                const nomUrl = `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(queryText)}&limit=1`;
+                const res = await fetch(nomUrl, { headers: { 'Accept-Language': 'zh-TW' } });
+                const data = await res.json();
+
+                if (data && data.length > 0) {
+                    fetchUvData(data[0].lat, data[0].lon, displayLabel);
+                    return;
+                }
+
+                // 備援：使用 Open-Meteo Geocoding API
+                const omUrl = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(queryText)}&count=1&language=zh&format=json`;
+                const omRes = await fetch(omUrl);
+                const omData = await omRes.json();
+
+                if (omData.results && omData.results.length > 0) {
+                    const place = omData.results[0];
+                    fetchUvData(place.latitude, place.longitude, displayLabel || place.name);
+                    return;
+                }
+
+                showToast(`找不到「${displayLabel}」的地理座標，請嘗試其他關鍵字`, 'warning');
+                elements.loadingIndicator.classList.add('hidden');
+            } catch (err) {
+                showToast('地點座標查詢失敗，請稍後再試', 'error');
+                elements.loadingIndicator.classList.add('hidden');
+            }
+        }
+
+        elements.searchBtn.addEventListener('click', () => {
+            const customCity = elements.cityInput.value.trim();
+            if (customCity) {
+                geocodeAndFetch(customCity, customCity);
+            } else {
+                const county = elements.countySelect.value;
+                const town = elements.townSelect.value;
+                const fullName = `${county}${town}`;
+                geocodeAndFetch(`台灣 ${county} ${town}`, fullName);
+            }
+        });
+
+        elements.geoBtn.addEventListener('click', () => {
+            if (!navigator.geolocation) {
+                showToast('您的瀏覽器不支援地理定位功能', 'error');
+                return;
+            }
+            showToast('正在取得您的目前位置...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const { latitude, longitude } = pos.coords;
+                    elements.cityInput.value = '';
+                    fetchUvData(latitude, longitude, '目前定位位置 (GPS)');
+                    showToast('已成功定位並更新資料', 'success');
+                },
+                (err) => {
+                    showToast('無法取得定位權限，請改用縣市鄉鎮搜尋', 'warning');
+                },
+                { timeout: 10000 }
+            );
+        });
+
+        // ==========================================
+        // 7. 初始化執行
+        // ==========================================
+        window.addEventListener('DOMContentLoaded', () => {
+            initApiKeyUI();
+            initDistrictSelectors();
+            // 預設載入台中市大里區
+            fetchUvData(24.0996, 120.6773, '台中市大里區');
+        });
+    </script>
+</body>
+</html>
